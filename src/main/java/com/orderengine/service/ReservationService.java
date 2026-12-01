@@ -6,7 +6,7 @@ import com.orderengine.dto.ReservationResponse;
 import com.orderengine.entity.InventoryReservation;
 import com.orderengine.entity.ReservationStatus;
 import com.orderengine.exception.InvalidIdempotencyKeyException;
-
+import com.orderengine.repository.ReservationRepository;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,19 +15,28 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 
 @Service
 public class ReservationService {
 
+    private static final Duration INVENTORY_LOCK_TTL = Duration.ofSeconds(60);
+
     private final ReservationPersistenceService persistenceService;
     private final RedisInventoryService inventoryService;
+    private final RedisLockService lockService;
+    private final ReservationRepository reservationRepository;
 
     public ReservationService(
             ReservationPersistenceService persistenceService,
-            RedisInventoryService inventoryService) {
+            RedisInventoryService inventoryService,
+            RedisLockService lockService,
+            ReservationRepository reservationRepository) {
         this.persistenceService = persistenceService;
         this.inventoryService = inventoryService;
+        this.lockService = lockService;
+        this.reservationRepository = reservationRepository;
     }
 
     public ReservationCreationResult createReservation(
@@ -35,98 +44,214 @@ public class ReservationService {
             String idempotencyKey) {
 
         validateIdempotencyKey(idempotencyKey);
+        validateRequest(request);
 
-        String requestHash = generateRequestHash(request);
-
-        // Step 1: Create or retrieve the durable PostgreSQL record.
-        var data = persistenceService.createOrGet(
-                request.productId(),
-                request.quantity(),
-                idempotencyKey,
-                requestHash
-        );
-
-        InventoryReservation reservation = data.reservation();
-
-        // Step 2: Return terminal or already-reserved states without
-        // attempting another Redis deduction.
-        if (reservation.getStatus() != ReservationStatus.PENDING) {
-            return new ReservationCreationResult(
-                    ReservationResponse.from(reservation),
-                    data.created()
-            );
-        }
-
-        // Step 3: Ask Redis to reserve inventory idempotently.
-        Long result;
+        String lockKey = inventoryLockKey(request.productId());
+        String token = acquireInventoryLock(lockKey);
 
         try {
-            result = inventoryService.reserveStockIdempotently(
-                    reservation.getProductId(),
-                    reservation.getQuantity(),
-                    reservation.getReservationId()
+            String requestHash = generateRequestHash(request);
+
+            // The lock covers PostgreSQL PENDING creation, Redis deduction,
+            // and PostgreSQL RESERVED transition. Recovery uses the same lock.
+            var data = persistenceService.createOrGet(
+                    request.productId(),
+                    request.quantity(),
+                    idempotencyKey,
+                    requestHash
             );
-        } catch (DataAccessException ex) {
-            // Keep PENDING. A retry can safely use the same reservation ID.
+
+            InventoryReservation reservation = data.reservation();
+
+            if (reservation.getStatus() != ReservationStatus.PENDING) {
+                return new ReservationCreationResult(
+                        ReservationResponse.from(reservation),
+                        data.created()
+                );
+            }
+
+            Long result;
+            try {
+                result = inventoryService.reserveStockIdempotently(
+                        reservation.getProductId(),
+                        reservation.getQuantity(),
+                        reservation.getReservationId()
+                );
+            } catch (DataAccessException ex) {
+                // Keep PENDING. The recovery worker can retry idempotently.
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Inventory service is temporarily unavailable",
+                        ex
+                );
+            }
+
+            if (result == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Inventory service returned no result"
+                );
+            }
+
+            if (result == 0L) {
+                InventoryReservation failed =
+                        persistenceService.markFailed(reservation.getReservationId());
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Insufficient inventory. Reservation status: "
+                                + failed.getStatus()
+                );
+            }
+
+            if (result == -1L) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Inventory has not been initialized in Redis"
+                );
+            }
+
+            if (result == -2L) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Reservation marker does not match the requested quantity"
+                );
+            }
+
+            if (result != 1L && result != 2L) {
+                throw new ResponseStatusException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Unexpected inventory reservation result: " + result
+                );
+            }
+
+            InventoryReservation reserved =
+                    persistenceService.markReserved(reservation.getReservationId());
+
+            return new ReservationCreationResult(
+                    ReservationResponse.from(reserved),
+                    data.created()
+            );
+
+        } finally {
+            lockService.release(lockKey, token);
+        }
+    }
+
+    public ReservationResponse releaseReservation(String reservationId) {
+
+        InventoryReservation current = reservationRepository.findById(reservationId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Reservation not found: " + reservationId
+                ));
+
+        String lockKey = inventoryLockKey(current.getProductId());
+        String token = acquireInventoryLock(lockKey);
+
+        try {
+            InventoryReservation reservation =
+                    persistenceService.beginRelease(reservationId);
+
+            if (reservation.getStatus() == ReservationStatus.RELEASED) {
+                return ReservationResponse.from(reservation);
+            }
+
+            Long result;
+            try {
+                result = inventoryService.releaseStock(
+                        reservation.getProductId(),
+                        reservation.getQuantity(),
+                        reservation.getReservationId()
+                );
+            } catch (DataAccessException ex) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Could not release inventory; retry the operation",
+                        ex
+                );
+            }
+
+            if (result == null || result == -1L || result == -3L) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Redis reservation or inventory key is missing; reconciliation required"
+                );
+            }
+
+            if (result == -2L) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Redis reservation marker does not match the database reservation"
+                );
+            }
+
+            if (result != 1L && result != 2L) {
+                throw new ResponseStatusException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Unexpected inventory release result: " + result
+                );
+            }
+
+            InventoryReservation released =
+                    persistenceService.completeRelease(reservationId);
+
+            return ReservationResponse.from(released);
+
+        } finally {
+            lockService.release(lockKey, token);
+        }
+    }
+
+    public void retryPendingReservation(
+            String reservationId,
+            Long productId,
+            Integer quantity) {
+
+        String lockKey = inventoryLockKey(productId);
+        String token = acquireInventoryLock(lockKey);
+
+        try {
+            Long result = inventoryService.reserveStockIdempotently(
+                    productId, quantity, reservationId
+            );
+
+            if (result == null) {
+                throw new IllegalStateException("Redis returned no result");
+            }
+
+            if (result == 1L || result == 2L) {
+                persistenceService.markReserved(reservationId);
+            } else if (result == 0L) {
+                persistenceService.markFailed(reservationId);
+            } else if (result == -1L) {
+                throw new IllegalStateException(
+                        "Redis inventory is missing for product: " + productId);
+            } else if (result == -2L) {
+                throw new IllegalStateException(
+                        "Redis reservation marker does not match the request");
+            } else {
+                throw new IllegalStateException(
+                        "Unexpected Redis reservation result: " + result);
+            }
+        } finally {
+            lockService.release(lockKey, token);
+        }
+    }
+
+    private String acquireInventoryLock(String lockKey) {
+        String token = lockService.tryAcquire(lockKey, INVENTORY_LOCK_TTL);
+        if (token == null) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
-                    "Inventory service is temporarily unavailable",
-                    ex
+                    "Could not acquire inventory coordination lock. Retry shortly."
             );
         }
+        return token;
+    }
 
-        if (result == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Inventory service returned no result"
-            );
-        }
-
-        // Step 4: Handle insufficient inventory.
-        if (result == 0) {
-            InventoryReservation failed =
-                    persistenceService.markFailed(
-                            reservation.getReservationId());
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Insufficient inventory. Reservation status: "
-                            + failed.getStatus()
-            );
-        }
-
-        // Inventory is not initialized. Leave PENDING for recovery/retry.
-        if (result == -1) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Inventory has not been initialized in Redis"
-            );
-        }
-
-        if (result == -2) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Reservation ID was reused with a different quantity"
-            );
-        }
-
-        if (result != 1 && result != 2) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Unexpected inventory reservation result"
-            );
-        }
-
-        // Step 5: Redis reserved stock (or confirmed an earlier retry).
-        // Persist the RESERVED state in a separate short DB transaction.
-        InventoryReservation reserved =
-                persistenceService.markReserved(
-                        reservation.getReservationId());
-
-        return new ReservationCreationResult(
-                ReservationResponse.from(reserved),
-                data.created()
-        );
+    public static String inventoryLockKey(Long productId) {
+        return "order-engine:lock:inventory:product:" + productId;
     }
 
     private void validateIdempotencyKey(String key) {
@@ -136,129 +261,26 @@ public class ReservationService {
         }
     }
 
-    private String generateRequestHash(ReservationRequest request) {
+    private void validateRequest(ReservationRequest request) {
+        if (request == null || request.productId() == null
+                || request.productId() <= 0
+                || request.quantity() == null
+                || request.quantity() <= 0) {
+            throw new IllegalArgumentException(
+                    "Product ID and quantity must be positive");
+        }
+    }
 
+    private String generateRequestHash(ReservationRequest request) {
         String value = request.productId() + ":" + request.quantity();
 
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-
-            byte[] hash = digest.digest(
-                    value.getBytes(StandardCharsets.UTF_8));
-
+            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
-
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(
                     "SHA-256 algorithm is unavailable", ex);
         }
     }
-    public ReservationResponse releaseReservation(String reservationId) {
-
-        // Step 1: Claim the release operation in PostgreSQL.
-        InventoryReservation reservation =
-                persistenceService.beginRelease(reservationId);
-
-        // A repeated release request should return the existing result.
-        if (reservation.getStatus() == ReservationStatus.RELEASED) {
-            return ReservationResponse.from(reservation);
-        }
-
-        // Step 2: Release inventory atomically in Redis.
-        Long result;
-
-        try {
-            result = inventoryService.releaseStock(
-                    reservation.getProductId(),
-                    reservation.getQuantity(),
-                    reservation.getReservationId()
-            );
-        } catch (DataAccessException ex) {
-            // Leave the state as RELEASING.
-            // A retry can safely run the same release operation.
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Could not release inventory; retry the operation",
-                    ex
-            );
-        }
-
-        if (result == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Inventory service returned no result"
-            );
-        }
-
-        if (result == -1) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Reservation marker is missing in Redis; reconciliation required"
-            );
-        }
-
-        if (result == -2) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Redis reservation marker does not match the database reservation"
-            );
-        }
-
-        if (result == -3) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Redis inventory key is missing"
-            );
-        }
-
-        if (result != 1 && result != 2) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Unexpected inventory release result"
-            );
-        }
-
-        // Step 3: Record successful completion in PostgreSQL.
-        InventoryReservation released =
-                persistenceService.completeRelease(reservationId);
-
-        return ReservationResponse.from(released);
-    }
-
-    public void retryPendingReservation(
-            String reservationId,
-            Long productId,
-            Integer quantity) {
-
-        Long result = inventoryService.reserveStockIdempotently(
-                productId,
-                quantity,
-                reservationId
-        );
-
-        if (result == null) {
-            return;
-        }
-
-        if (result == 1 || result == 2) {
-            persistenceService.markReserved(reservationId);
-            return;
-        }
-
-        if (result == 0) {
-            persistenceService.markFailed(reservationId);
-            return;
-        }
-
-        if (result == -1) {
-            throw new IllegalStateException(
-                    "Redis inventory is missing for product: " + productId);
-        }
-
-        if (result == -2) {
-            throw new IllegalStateException(
-                    "Redis reservation marker does not match the request");
-        }
-    }
-
 }

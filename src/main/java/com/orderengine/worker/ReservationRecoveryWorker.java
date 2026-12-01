@@ -1,17 +1,18 @@
-
 package com.orderengine.worker;
 
 import com.orderengine.entity.ReservationStatus;
 import com.orderengine.service.RecoveryTask;
 import com.orderengine.service.RedisInventoryService;
+import com.orderengine.service.RedisLockService;
 import com.orderengine.service.ReservationPersistenceService;
+import com.orderengine.service.ReservationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,8 +22,11 @@ public class ReservationRecoveryWorker {
     private static final Logger log =
             LoggerFactory.getLogger(ReservationRecoveryWorker.class);
 
+    private static final Duration INVENTORY_LOCK_TTL = Duration.ofSeconds(60);
+
     private final ReservationPersistenceService persistenceService;
     private final RedisInventoryService redisInventoryService;
+    private final RedisLockService lockService;
 
     @Value("${reservation.recovery.stuck-after-seconds:30}")
     private long stuckAfterSeconds;
@@ -32,26 +36,19 @@ public class ReservationRecoveryWorker {
 
     public ReservationRecoveryWorker(
             ReservationPersistenceService persistenceService,
-            RedisInventoryService redisInventoryService
-    ) {
+            RedisInventoryService redisInventoryService,
+            RedisLockService lockService) {
         this.persistenceService = persistenceService;
         this.redisInventoryService = redisInventoryService;
+        this.lockService = lockService;
     }
 
-    @Scheduled(
-            fixedDelayString =
-                    "${reservation.recovery.worker-delay-ms:10000}"
-    )
+    @Scheduled(fixedDelayString = "${reservation.recovery.worker-delay-ms:10000}")
     public void recoverStuckReservations() {
-
-        Instant cutoff = Instant.now()
-                .minusSeconds(stuckAfterSeconds);
+        Instant cutoff = Instant.now().minusSeconds(stuckAfterSeconds);
 
         List<RecoveryTask> tasks =
-                persistenceService.claimStuckReservations(
-                        cutoff,
-                        batchSize
-                );
+                persistenceService.claimStuckReservations(cutoff, batchSize);
 
         for (RecoveryTask task : tasks) {
             processTask(task);
@@ -59,6 +56,15 @@ public class ReservationRecoveryWorker {
     }
 
     private void processTask(RecoveryTask task) {
+        String lockKey = ReservationService.inventoryLockKey(task.productId());
+        String token = lockService.tryAcquire(lockKey, INVENTORY_LOCK_TTL);
+
+        if (token == null) {
+            // The task lease will expire; a later poll can claim it again.
+            log.debug("Inventory lock busy; deferring recovery for {}",
+                    task.reservationId());
+            return;
+        }
 
         try {
             ReservationStatus status = task.status();
@@ -70,133 +76,78 @@ public class ReservationRecoveryWorker {
             } else if (status == ReservationStatus.EXPIRING) {
                 recoverExpiry(task);
             }
-
         } catch (Exception exception) {
-
-            log.error(
-                    "Recovery failed for reservation {}",
-                    task.reservationId(),
-                    exception
-            );
-
+            log.error("Recovery failed for reservation {}",
+                    task.reservationId(), exception);
             scheduleRetry(task, exception);
+        } finally {
+            lockService.release(lockKey, token);
         }
     }
 
     private void recoverPendingReservation(RecoveryTask task) {
-
-        Long result =
-                redisInventoryService.reserveStockIdempotently(
-                        task.productId(),
-                        task.quantity(),
-                        task.reservationId()
-                );
+        Long result = redisInventoryService.reserveStockIdempotently(
+                task.productId(), task.quantity(), task.reservationId());
 
         if (result != null && (result == 1L || result == 2L)) {
-
             persistenceService.completePendingRecovery(
-                    task.reservationId(),
-                    task.recoveryToken()
-            );
-
-            log.info(
-                    "Pending reservation recovered: {}",
-                    task.reservationId()
-            );
-
+                    task.reservationId(), task.recoveryToken());
+            log.info("Pending reservation recovered: {}", task.reservationId());
             return;
         }
 
         if (result != null && result == 0L) {
             persistenceService.failPendingRecovery(
-                    task.reservationId(),
-                    task.recoveryToken()
-            );
-
+                    task.reservationId(), task.recoveryToken());
             return;
         }
 
         throw new IllegalStateException(
-                "Redis reservation returned unexpected result: " + result
-        );
+                "Redis reservation returned unexpected result: " + result);
     }
 
     private void recoverRelease(RecoveryTask task) {
-
         Long result = redisInventoryService.releaseStock(
-                task.productId(),
-                task.quantity(),
-                task.reservationId()
-        );
+                task.productId(), task.quantity(), task.reservationId());
 
         if (result != null && (result == 1L || result == 2L)) {
-
             persistenceService.completeReleaseRecovery(
-                    task.reservationId(),
-                    task.recoveryToken()
-            );
-
-            log.info(
-                    "Release recovered: {}",
-                    task.reservationId()
-            );
-
+                    task.reservationId(), task.recoveryToken());
+            log.info("Release recovered: {}", task.reservationId());
             return;
         }
 
         throw new IllegalStateException(
-                "Redis release returned unexpected result: " + result
-        );
+                "Redis release returned unexpected result: " + result);
     }
 
     private void recoverExpiry(RecoveryTask task) {
-
         Long result = redisInventoryService.releaseStock(
-                task.productId(),
-                task.quantity(),
-                task.reservationId()
-        );
+                task.productId(), task.quantity(), task.reservationId());
 
         if (result != null && (result == 1L || result == 2L)) {
-
             persistenceService.completeExpiryRecovery(
-                    task.reservationId(),
-                    task.recoveryToken()
-            );
-
-            log.info(
-                    "Expiry recovered: {}",
-                    task.reservationId()
-            );
-
+                    task.reservationId(), task.recoveryToken());
+            log.info("Expiry recovered: {}", task.reservationId());
             return;
         }
 
         throw new IllegalStateException(
-                "Redis expiry release returned unexpected result: " + result
-        );
+                "Redis expiry release returned unexpected result: " + result);
     }
 
-    private void scheduleRetry(
-            RecoveryTask task,
-            Exception exception
-    ) {
+    private void scheduleRetry(RecoveryTask task, Exception exception) {
         try {
             persistenceService.scheduleRecoveryFailure(
                     task.reservationId(),
                     task.recoveryToken(),
                     exception.getMessage() == null
                             ? exception.getClass().getSimpleName()
-                            : exception.getMessage()
-            );
+                            : exception.getMessage());
         } catch (Exception leaseException) {
-            log.warn(
-                    "Could not schedule retry for reservation {}. "
-                            + "The lease may have expired or been claimed by "
-                            + "another worker.",
-                    task.reservationId(),
-                    leaseException
-            );
+            log.warn("Could not schedule retry for reservation {}. "
+                            + "The recovery lease may have expired.",
+                    task.reservationId(), leaseException);
         }
     }
 }

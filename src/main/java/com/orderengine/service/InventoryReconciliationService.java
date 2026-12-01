@@ -1,13 +1,12 @@
 package com.orderengine.service;
 
 import com.orderengine.dto.InventoryReconciliationResponse;
-import com.orderengine.entity.InventoryReservation;
 import com.orderengine.entity.ReservationStatus;
 import com.orderengine.entity.Product;
 import com.orderengine.exception.ResourceNotFoundException;
-import org.springframework.dao.DataAccessException;
 import com.orderengine.repository.ProductRepository;
 import com.orderengine.repository.ReservationRepository;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,17 +15,16 @@ import java.util.List;
 @Service
 public class InventoryReconciliationService {
 
-    private final ProductRepository productRepository;
-    private final ReservationRepository reservationRepository;
-    private final RedisInventoryService inventoryService;
-
     private static final List<ReservationStatus> TRANSITIONAL_STATUSES =
             List.of(
                     ReservationStatus.PENDING,
                     ReservationStatus.RELEASING,
                     ReservationStatus.EXPIRING
             );
-    private long expectedRedisStock;
+
+    private final ProductRepository productRepository;
+    private final ReservationRepository reservationRepository;
+    private final RedisInventoryService inventoryService;
 
     public InventoryReconciliationService(
             ProductRepository productRepository,
@@ -37,6 +35,7 @@ public class InventoryReconciliationService {
         this.inventoryService = inventoryService;
     }
 
+    @Transactional(readOnly = true)
     public InventoryReconciliationResponse reconcile(Long productId) {
 
         Product product = productRepository.findById(productId)
@@ -45,18 +44,12 @@ public class InventoryReconciliationService {
 
         long activeReservedQuantity =
                 reservationRepository.sumQuantityByProductIdAndStatus(
-                        productId,
-                        ReservationStatus.RESERVED
-                );
+                        productId, ReservationStatus.RESERVED);
 
-        long transitionalCount =
-                reservationRepository.countByProductIdAndStatuses(
-                        productId,
-                        TRANSITIONAL_STATUSES
-                );
+        long expectedRedisStock =
+                product.getAvailableStock() - activeReservedQuantity;
 
         Integer actualRedisStock;
-
         try {
             actualRedisStock = inventoryService.getAvailableStock(productId);
         } catch (DataAccessException ex) {
@@ -64,7 +57,7 @@ public class InventoryReconciliationService {
                     productId,
                     product.getAvailableStock(),
                     activeReservedQuantity,
-                    Math.toIntExact(expectedRedisStock),
+                    toIntOrNull(expectedRedisStock),
                     null,
                     null,
                     "REDIS_UNAVAILABLE",
@@ -72,32 +65,20 @@ public class InventoryReconciliationService {
             );
         }
 
-        long expectedRedisStock =
-                product.getAvailableStock() - activeReservedQuantity;
+        long transitionalCount =
+                reservationRepository.countByProductIdAndStatuses(
+                        productId, TRANSITIONAL_STATUSES);
 
         if (transitionalCount > 0) {
             return new InventoryReconciliationResponse(
                     productId,
                     product.getAvailableStock(),
                     activeReservedQuantity,
-                    Math.toIntExact(expectedRedisStock),
+                    toIntOrNull(expectedRedisStock),
                     actualRedisStock,
                     null,
                     "INDETERMINATE",
-                    "Transitional reservations exist. Retry reconciliation after they complete."
-            );
-        }
-
-        if (actualRedisStock == null) {
-            return new InventoryReconciliationResponse(
-                    productId,
-                    product.getAvailableStock(),
-                    activeReservedQuantity,
-                    Math.toIntExact(expectedRedisStock),
-                    null,
-                    null,
-                    "REDIS_MISSING",
-                    "Redis inventory key is missing."
+                    "Transitional reservations exist. Retry after they complete."
             );
         }
 
@@ -106,7 +87,7 @@ public class InventoryReconciliationService {
                     productId,
                     product.getAvailableStock(),
                     activeReservedQuantity,
-                    Math.toIntExact(expectedRedisStock),
+                    toIntOrNull(expectedRedisStock),
                     actualRedisStock,
                     null,
                     "DATABASE_INCONSISTENT",
@@ -114,30 +95,39 @@ public class InventoryReconciliationService {
             );
         }
 
-        long difference = expectedRedisStock - actualRedisStock;
-
-        if (difference == 0) {
+        if (actualRedisStock == null) {
             return new InventoryReconciliationResponse(
                     productId,
                     product.getAvailableStock(),
                     activeReservedQuantity,
-                    Math.toIntExact(expectedRedisStock),
-                    actualRedisStock,
-                    0,
-                    "MATCH",
-                    "PostgreSQL and Redis inventory are consistent."
+                    (int) expectedRedisStock,
+                    null,
+                    null,
+                    "REDIS_MISSING",
+                    "Redis inventory key is missing."
             );
         }
+
+        long difference = expectedRedisStock - actualRedisStock;
 
         return new InventoryReconciliationResponse(
                 productId,
                 product.getAvailableStock(),
                 activeReservedQuantity,
-                Math.toIntExact(expectedRedisStock),
+                (int) expectedRedisStock,
                 actualRedisStock,
-                Math.toIntExact(difference),
-                "MISMATCH",
-                "Redis inventory differs from the expected inventory."
+                (int) difference,
+                difference == 0 ? "MATCH" : "MISMATCH",
+                difference == 0
+                        ? "PostgreSQL and Redis inventory are consistent."
+                        : "Redis inventory differs from expected inventory."
         );
+    }
+
+    private Integer toIntOrNull(long value) {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            return null;
+        }
+        return (int) value;
     }
 }

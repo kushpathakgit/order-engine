@@ -162,6 +162,12 @@ public class ReservationPersistenceService {
         List<ExpiryTask> tasks = new ArrayList<>();
 
         for (InventoryReservation reservation : reservations) {
+            // Serialize the RESERVED -> EXPIRING transition with inventory
+            // reconstruction, which takes the same product row lock.
+            productRepository.findByIdForUpdate(reservation.getProductId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Product not found: " + reservation.getProductId()));
+
             reservation.markExpiring();
 
             tasks.add(new ExpiryTask(

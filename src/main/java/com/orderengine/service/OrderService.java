@@ -2,6 +2,7 @@
 package com.orderengine.service;
 
 import com.orderengine.dto.OrderCreationResult;
+import com.orderengine.dto.OrderEvent;
 import com.orderengine.dto.OrderRequestDTO;
 import com.orderengine.dto.OrderResponseDTO;
 import com.orderengine.entity.CustomerOrder;
@@ -23,8 +24,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class OrderService {
@@ -32,21 +35,25 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
     private final IdempotencyRepository idempotencyRepository;
+    private final OutboxService outboxService;
 
     public OrderService(
             ProductRepository productRepository,
             OrderRepository orderRepository,
-            IdempotencyRepository idempotencyRepository) {
-
+            IdempotencyRepository idempotencyRepository,
+            OutboxService outboxService
+    ) {
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
         this.idempotencyRepository = idempotencyRepository;
+        this.outboxService = outboxService;
     }
 
     @Transactional
     public OrderCreationResult createOrder(
             OrderRequestDTO request,
-            String idempotencyKey) {
+            String idempotencyKey
+    ) {
 
         // 1. Validate the idempotency key
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
@@ -81,7 +88,6 @@ public class OrderService {
                                     )
                             );
 
-            // Reject reuse of the same key for a different payload
             if (!existingRecord.getRequestHash().equals(requestHash)) {
                 throw new IdempotencyKeyReuseException(
                         "This Idempotency-Key was already used with a different request"
@@ -102,6 +108,7 @@ public class OrderService {
                                     )
                             );
 
+            // An idempotent retry must not create another outbox event.
             return new OrderCreationResult(
                     OrderResponseDTO.from(existingOrder),
                     false
@@ -143,7 +150,7 @@ public class OrderService {
                 BigDecimal.valueOf(request.quantity())
         );
 
-        // 8. Create the order
+        // 8. Create and save the order
         CustomerOrder order = new CustomerOrder();
 
         order.setProduct(product);
@@ -154,7 +161,7 @@ public class OrderService {
 
         CustomerOrder savedOrder = orderRepository.save(order);
 
-        // 9. Link the reserved key to the newly created order
+        // 9. Link the reserved idempotency key to the order
         IdempotencyRecord record =
                 idempotencyRepository.findById(idempotencyKey)
                         .orElseThrow(() ->
@@ -167,7 +174,21 @@ public class OrderService {
 
         idempotencyRepository.save(record);
 
-        // 10. Return the newly created order
+        // 10. Create the event and save it in the outbox.
+        // This insert participates in the same PostgreSQL transaction.
+        OrderEvent orderEvent = new OrderEvent(
+                UUID.randomUUID(),
+                "ORDER_CREATED",
+                savedOrder.getId(),
+                request.productId(),
+                request.quantity(),
+                totalAmount,
+                Instant.now()
+        );
+
+        outboxService.saveOrderCreatedEvent(orderEvent);
+
+        // 11. Return the newly created order
         return new OrderCreationResult(
                 OrderResponseDTO.from(savedOrder),
                 true
