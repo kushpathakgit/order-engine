@@ -1,5 +1,6 @@
 package com.orderengine;
 
+import com.orderengine.config.AbstractIntegrationTest;
 import com.orderengine.dto.OrderRequestDTO;
 import com.orderengine.entity.Product;
 import com.orderengine.exception.InsufficientStockException;
@@ -26,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-class OrderConcurrencyTest {
+class OrderConcurrencyTest extends AbstractIntegrationTest {
 
     @Autowired
     private OrderService orderService;

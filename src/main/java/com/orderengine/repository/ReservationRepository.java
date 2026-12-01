@@ -37,7 +37,8 @@ public interface    ReservationRepository
             expires_at,
             created_at,
             updated_at,
-            version
+            version,
+            recovery_attempts
         )
         VALUES (
             :reservationId,
@@ -49,6 +50,7 @@ public interface    ReservationRepository
             CURRENT_TIMESTAMP + INTERVAL '2 minutes',
             CURRENT_TIMESTAMP,
             CURRENT_TIMESTAMP,
+            0,
             0
         )
         ON CONFLICT (idempotency_key) DO NOTHING
