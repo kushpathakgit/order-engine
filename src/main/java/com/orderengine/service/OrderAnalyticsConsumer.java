@@ -5,6 +5,7 @@ import com.orderengine.dto.OrderEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -16,9 +17,17 @@ public class OrderAnalyticsConsumer {
             LoggerFactory.getLogger(OrderAnalyticsConsumer.class);
 
     private final ObjectMapper objectMapper;
+    private final IdempotentEventProcessor eventProcessor;
 
-    public OrderAnalyticsConsumer(ObjectMapper objectMapper) {
+    @Value("${app.kafka.consumer.analytics-group}")
+    private String consumerGroup;
+
+    public OrderAnalyticsConsumer(
+            ObjectMapper objectMapper,
+            IdempotentEventProcessor eventProcessor
+    ) {
         this.objectMapper = objectMapper;
+        this.eventProcessor = eventProcessor;
     }
 
     @KafkaListener(
@@ -40,17 +49,28 @@ public class OrderAnalyticsConsumer {
             OrderEvent event =
                     objectMapper.readValue(message, OrderEvent.class);
 
-            log.info("============ ANALYTICS CONSUMER ============");
-            log.info("Analytics: New order received");
-            log.info("Order ID: {}", event.orderId());
-            log.info("Product ID: {}", event.productId());
-            log.info("Quantity: {}", event.quantity());
+            boolean processed = eventProcessor.processOnce(
+                    consumerGroup,
+                    event,
+                    "ANALYTICS_RECORDED"
+            );
+
+            if (!processed) {
+                log.info(
+                        "DUPLICATE ANALYTICS EVENT SKIPPED. Event ID: {}",
+                        event.eventId()
+                );
+                return;
+            }
+
+            log.info("============ ANALYTICS PROCESSED ============");
+            log.info("Analytics record created for order: {}", event.orderId());
             log.info("Total Amount: {}", event.totalAmount());
-            log.info("Kafka Group: order-analytics-group");
+            log.info("Event ID: {}", event.eventId());
+            log.info("Consumer Group: {}", consumerGroup);
             log.info("Partition: {}", record.partition());
             log.info("Offset: {}", record.offset());
-            log.info("Thread: {}", Thread.currentThread().getName());
-            log.info("============================================");
+            log.info("==============================================");
 
         } catch (Exception exception) {
             log.error(

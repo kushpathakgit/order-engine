@@ -17,9 +17,17 @@ public class KafkaConsumerService {
             LoggerFactory.getLogger(KafkaConsumerService.class);
 
     private final ObjectMapper objectMapper;
+    private final IdempotentEventProcessor eventProcessor;
 
-    public KafkaConsumerService(ObjectMapper objectMapper) {
+    @Value("${app.kafka.consumer.notification-group}")
+    private String consumerGroup;
+
+    public KafkaConsumerService(
+            ObjectMapper objectMapper,
+            IdempotentEventProcessor eventProcessor
+    ) {
         this.objectMapper = objectMapper;
+        this.eventProcessor = eventProcessor;
     }
 
     @KafkaListener(
@@ -41,16 +49,27 @@ public class KafkaConsumerService {
             OrderEvent event =
                     objectMapper.readValue(message, OrderEvent.class);
 
-            log.info("========== NOTIFICATION CONSUMER ==========");
-            log.info("Notification: Order {} was created", event.orderId());
+            boolean processed = eventProcessor.processOnce(
+                    consumerGroup,
+                    event,
+                    "NOTIFICATION_REQUESTED"
+            );
+
+            if (!processed) {
+                log.info(
+                        "DUPLICATE NOTIFICATION EVENT SKIPPED. Event ID: {}",
+                        event.eventId()
+                );
+                return;
+            }
+
+            log.info("========== NOTIFICATION PROCESSED ==========");
+            log.info("Notification request recorded for order: {}", event.orderId());
             log.info("Event ID: {}", event.eventId());
-            log.info("Product ID: {}", event.productId());
-            log.info("Quantity: {}", event.quantity());
-            log.info("Kafka Group: order-notification-group");
+            log.info("Consumer Group: {}", consumerGroup);
             log.info("Partition: {}", record.partition());
             log.info("Offset: {}", record.offset());
-            log.info("Thread: {}", Thread.currentThread().getName());
-            log.info("============================================");
+            log.info("==============================================");
 
         } catch (Exception exception) {
             log.error(
