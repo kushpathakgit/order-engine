@@ -86,24 +86,75 @@ public class ReservationRecoveryWorker {
     }
 
     private void recoverPendingReservation(RecoveryTask task) {
+
         Long result = redisInventoryService.reserveStockIdempotently(
-                task.productId(), task.quantity(), task.reservationId());
+                task.productId(),
+                task.quantity(),
+                task.reservationId()
+        );
+
+        // Redis inventory key is missing.
+        if (result != null && result == -1L) {
+
+            log.warn(
+                    "Redis inventory missing for product {}. "
+                            + "Rebuilding inventory from PostgreSQL. Reservation={}",
+                    task.productId(),
+                    task.reservationId()
+            );
+
+            // Remove a potentially stale marker belonging to this PENDING
+            // reservation before reconstructing the inventory.
+            redisInventoryService.clearReservationMarker(
+                    task.reservationId()
+            );
+
+            // Reconstruct Redis inventory using PostgreSQL as the source
+            // of truth. The product row remains locked during reconstruction.
+            persistenceService.rebuildRedisInventory(task.productId());
+
+            // Retry the original reservation against the reconstructed stock.
+            result = redisInventoryService.reserveStockIdempotently(
+                    task.productId(),
+                    task.quantity(),
+                    task.reservationId()
+            );
+        }
 
         if (result != null && (result == 1L || result == 2L)) {
+
             persistenceService.completePendingRecovery(
-                    task.reservationId(), task.recoveryToken());
-            log.info("Pending reservation recovered: {}", task.reservationId());
+                    task.reservationId(),
+                    task.recoveryToken()
+            );
+
+            log.info(
+                    "Pending reservation recovered: {}",
+                    task.reservationId()
+            );
+
             return;
         }
 
         if (result != null && result == 0L) {
+
             persistenceService.failPendingRecovery(
-                    task.reservationId(), task.recoveryToken());
+                    task.reservationId(),
+                    task.recoveryToken()
+            );
+
+            log.warn(
+                    "Pending reservation failed due to insufficient stock: {}",
+                    task.reservationId()
+            );
+
             return;
         }
 
         throw new IllegalStateException(
-                "Redis reservation returned unexpected result: " + result);
+                "Redis reservation returned unexpected result after recovery: "
+                        + result
+        );
     }
 
     private void recoverRelease(RecoveryTask task) {

@@ -5,6 +5,7 @@ import com.orderengine.entity.ReservationStatus;
 import com.orderengine.exception.IdempotencyKeyReuseException;
 import com.orderengine.exception.ResourceNotFoundException;
 import com.orderengine.repository.ProductRepository;
+import com.orderengine.entity.Product;
 
 import com.orderengine.repository.ReservationRepository;
 
@@ -21,12 +22,16 @@ public class ReservationPersistenceService {
 
     private final ReservationRepository reservationRepository;
     private final ProductRepository productRepository;
+    private final RedisInventoryService redisInventoryService;
 
     public ReservationPersistenceService(
             ReservationRepository reservationRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            RedisInventoryService redisInventoryService) {
+
         this.reservationRepository = reservationRepository;
         this.productRepository = productRepository;
+        this.redisInventoryService = redisInventoryService;
     }
 
     @Transactional
@@ -197,6 +202,40 @@ public class ReservationPersistenceService {
         }
 
         return reservation;
+    }
+
+    @Transactional
+    public void rebuildRedisInventory(Long productId) {
+
+        // Lock the PostgreSQL product row so stock cannot
+        // change while Redis inventory is being reconstructed.
+        Product product = productRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Product not found: " + productId));
+
+        if (product.getAvailableStock() == null) {
+            throw new IllegalStateException(
+                    "Product stock is null: " + productId);
+        }
+
+        // Only RESERVED reservations reduce currently available stock.
+        List<InventoryReservation> activeReservations =
+                reservationRepository.findByProductIdAndStatus(
+                        productId,
+                        ReservationStatus.RESERVED
+                );
+
+        Long result = redisInventoryService.rebuildInventory(
+                productId,
+                product.getAvailableStock(),
+                activeReservations
+        );
+
+        if (result == null || result != 1L) {
+            throw new IllegalStateException(
+                    "Redis inventory reconstruction failed for product "
+                            + productId + ". Result: " + result);
+        }
     }
 
     public record ExpiryTask(

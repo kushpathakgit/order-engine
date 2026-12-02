@@ -352,18 +352,18 @@ class ReservationLifecycleIntegrationTest
         );
 
         // Verify the transactional outbox record directly in PostgreSQL.
-        Long outboxCount = jdbcTemplate.queryForObject(
+        Integer outboxEventCount = jdbcTemplate.queryForObject(
                 """
                 SELECT COUNT(*)
                 FROM outbox_events
                 WHERE aggregate_id = ?
                   AND event_type = 'ORDER_CREATED'
                 """,
-                Long.class,
-                order.orderId()
+                Integer.class,
+                order.orderId().toString()
         );
 
-        assertEquals(1L, outboxCount.longValue());
+        assertEquals(1, outboxEventCount);
 
         // Repeating confirmation must return the same order.
         OrderResponseDTO repeatedOrder =
@@ -374,6 +374,7 @@ class ReservationLifecycleIntegrationTest
                 repeatedOrder.orderId()
         );
 
+        // Repeated confirmation must not create another outbox event.
         Long repeatedOutboxCount = jdbcTemplate.queryForObject(
                 """
                 SELECT COUNT(*)
@@ -382,10 +383,10 @@ class ReservationLifecycleIntegrationTest
                   AND event_type = 'ORDER_CREATED'
                 """,
                 Long.class,
-                order.orderId()
+                order.orderId().toString()
         );
 
-        assertEquals(1L, repeatedOutboxCount.longValue());
+        assertEquals(1L, repeatedOutboxCount);
     }
 
     @Test

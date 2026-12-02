@@ -339,4 +339,16 @@ public class RedisInventoryService {
         );
     }
 
+    public void clearReservationMarker(String reservationId) {
+
+        if (reservationId == null || reservationId.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Reservation ID is required");
+        }
+
+        String reservationKey =
+                "order-engine:reservation:" + reservationId;
+
+        redisTemplate.delete(reservationKey);
+    }
 }

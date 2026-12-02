@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS outbox_events (
                                              id UUID PRIMARY KEY,
                                              aggregate_type VARCHAR(100) NOT NULL,
-    aggregate_id BIGINT NOT NULL,
+    aggregate_id VARCHAR(100) NOT NULL,
     event_type VARCHAR(100) NOT NULL,
     payload JSONB NOT NULL,
     status VARCHAR(30) NOT NULL DEFAULT 'PENDING',

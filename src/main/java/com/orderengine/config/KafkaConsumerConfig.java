@@ -2,6 +2,8 @@
 package com.orderengine.config;
 
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +19,11 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 public class KafkaConsumerConfig {
 
+    private static final Logger log =
+            LoggerFactory.getLogger(KafkaConsumerConfig.class);
+
+    // Main Kafka consumer error handler.
+    // After the initial attempt and 2 retries, publish to the DLT.
     @Bean
     public CommonErrorHandler kafkaErrorHandler(
             KafkaTemplate<String, String> kafkaTemplate,
@@ -32,12 +39,12 @@ public class KafkaConsumerConfig {
                                 )
                 );
 
-        // 1 second delay, 2 retries after the first attempt
         FixedBackOff backOff = new FixedBackOff(1000L, 2L);
 
         return new DefaultErrorHandler(recoverer, backOff);
     }
 
+    // Main listener factory.
     @Bean(name = "kafkaListenerContainerFactory")
     public ConcurrentKafkaListenerContainerFactory<String, String>
     kafkaListenerContainerFactory(
@@ -50,7 +57,38 @@ public class KafkaConsumerConfig {
         factory.setConsumerFactory(consumerFactory);
         factory.setCommonErrorHandler(kafkaErrorHandler);
 
-        // Commit offsets after successful record handling or recovery
+        factory.getContainerProperties()
+                .setAckMode(ContainerProperties.AckMode.RECORD);
+
+        return factory;
+    }
+
+    // Dedicated DLT listener factory.
+    // Failed DLT records are logged after retries, NOT sent back to the DLT.
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, String>
+    orderRequestDltKafkaListenerContainerFactory(
+            ConsumerFactory<String, String> consumerFactory) {
+
+        ConcurrentKafkaListenerContainerFactory<String, String> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+
+        factory.setConsumerFactory(consumerFactory);
+
+        DefaultErrorHandler dltErrorHandler = new DefaultErrorHandler(
+                (record, exception) -> log.error(
+                        "DLT message failed after retries. " +
+                                "Not republishing. Topic={}, partition={}, offset={}",
+                        record.topic(),
+                        record.partition(),
+                        record.offset(),
+                        exception
+                ),
+                new FixedBackOff(1000L, 2L)
+        );
+
+        factory.setCommonErrorHandler(dltErrorHandler);
+
         factory.getContainerProperties()
                 .setAckMode(ContainerProperties.AckMode.RECORD);
 

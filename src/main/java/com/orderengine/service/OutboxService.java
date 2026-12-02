@@ -2,6 +2,7 @@
 package com.orderengine.service;
 
 import com.orderengine.dto.OrderEvent;
+import com.orderengine.dto.OrderRequestEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -24,12 +25,10 @@ public class OutboxService {
 
     public UUID saveOrderCreatedEvent(OrderEvent event) {
 
-        try {
-            String payload = objectMapper.writeValueAsString(event);
+        String payload = objectMapper.writeValueAsString(event);
+        UUID eventId = event.eventId();
 
-            UUID eventId = event.eventId();
-
-            jdbcTemplate.update("""
+        jdbcTemplate.update("""
                 INSERT INTO outbox_events (
                     id,
                     aggregate_type,
@@ -38,29 +37,41 @@ public class OutboxService {
                     payload,
                     status
                 )
-                VALUES (
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    CAST(? AS JSONB),
-                    'PENDING'
-                )
+                VALUES (?, ?, ?, ?, CAST(? AS JSONB), 'PENDING')
                 """,
-                    eventId,
-                    "ORDER",
-                    event.orderId(),
-                    event.eventType(),
-                    payload
-            );
+                eventId,
+                "ORDER",
+                event.orderId().toString(),
+                event.eventType(),
+                payload
+        );
 
-            return eventId;
+        return eventId;
+    }
 
-        } catch (Exception ex) {
-            throw new IllegalStateException(
-                    "Failed to save order event in outbox",
-                    ex
-            );
-        }
+    public UUID saveOrderRequestedEvent(OrderRequestEvent event) {
+
+        String payload = objectMapper.writeValueAsString(event);
+        UUID eventId = event.eventId();
+
+        jdbcTemplate.update("""
+                INSERT INTO outbox_events (
+                    id,
+                    aggregate_type,
+                    aggregate_id,
+                    event_type,
+                    payload,
+                    status
+                )
+                VALUES (?, ?, ?, ?, CAST(? AS JSONB), 'PENDING')
+                """,
+                eventId,
+                "RESERVATION",
+                event.reservationId(),
+                event.eventType(),
+                payload
+        );
+
+        return eventId;
     }
 }
