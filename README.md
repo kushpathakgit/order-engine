@@ -4,37 +4,21 @@
 
 ### Distributed Order Processing & Inventory Management System
 
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=19&duration=3000&pause=1000&color=38BDF8&center=true&vCenter=true&width=850&lines=Built+with+Java+21+%26+Spring+Boot;Redis-Powered+Inventory+Management;Event-Driven+Processing+with+Apache+Kafka;Designed+to+Prevent+Inventory+Overselling;Exploring+Real-World+Distributed+Systems" alt="Animated typing introduction" />
+**A concurrency-safe, event-driven order processing platform built with Java 21, Spring Boot, Redis, PostgreSQL, and Apache Kafka.**
 
-<br/>
+[![Java](https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=openjdk)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=for-the-badge&logo=springboot)](https://spring.io/projects/spring-boot)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis)](https://redis.io/)
+[![Kafka](https://img.shields.io/badge/Apache_Kafka-4.1.1-231F20?style=for-the-badge&logo=apachekafka)](https://kafka.apache.org/)
 
-<img src="https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" />
-<img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" />
-<img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" />
-<img src="https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white" />
+[![React](https://img.shields.io/badge/React-TypeScript-3178C6?style=for-the-badge&logo=react)](https://react.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
+[![Maven](https://img.shields.io/badge/Maven-Build-C71A36?style=for-the-badge&logo=apachemaven)](https://maven.apache.org/)
 
-<img src="https://img.shields.io/badge/Apache_Kafka-4.1.1-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" />
-<img src="https://img.shields.io/badge/React-TypeScript-3178C6?style=for-the-badge&logo=react&logoColor=white" />
-<img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" />
-<img src="https://img.shields.io/badge/Maven-Build-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white" />
+[Overview](#-overview) • [Features](#-key-features) • [Architecture](#-system-architecture) • [Benchmark](#-concurrency-benchmark) • [Testing](#-testing-and-verification) • [Getting Started](#-getting-started)
 
-<br/><br/>
-
-**A full-stack distributed system built to explore concurrency, inventory consistency, asynchronous processing, and reliable event-driven architecture.**
-
-<br/>
-
-[Overview](#-overview) •
-[Features](#-key-features) •
-[Architecture](#-system-architecture) •
-[Workflow](#-order-processing-workflow) •
-[Getting Started](#-getting-started)
-
-<br/>
-
-[![GitHub stars](https://img.shields.io/github/stars/kushpathakgit/order-engine?style=social)](https://github.com/kushpathakgit/order-engine)
-[![GitHub forks](https://img.shields.io/github/forks/kushpathakgit/order-engine?style=social)](https://github.com/kushpathakgit/order-engine)
-[![GitHub last commit](https://img.shields.io/github/last-commit/kushpathakgit/order-engine?color=blue)](https://github.com/kushpathakgit/order-engine/commits/main)
+[GitHub Repository](https://github.com/kushpathakgit/order-engine) • [Portfolio](https://portfolio-umber-pi-51.vercel.app/)
 
 </div>
 
@@ -42,100 +26,90 @@
 
 ## 📌 Overview
 
-**Order Engine** is a full-stack order processing and inventory management system designed to explore how distributed backend systems handle concurrent purchase requests without overselling available inventory.
+**Order Engine** is a full-stack distributed order processing and inventory management system designed to handle concurrent purchase requests while maintaining inventory consistency.
 
-Imagine hundreds of users trying to purchase the last few units of the same product simultaneously.
+Consider a flash-sale scenario where 50 customers simultaneously attempt to purchase the last 50 units of a product.
 
-How do you ensure that:
-- Inventory is never oversold?
-- Multiple requests are processed safely?
-- Duplicate requests do not create duplicate orders?
-- Database changes and Kafka events remain consistent?
-- Failed operations can be retried or recovered?
+The system must ensure:
 
-Order Engine explores these challenges using Redis, PostgreSQL, Apache Kafka, and Spring Boot.
+- No inventory overselling under concurrent requests.
+- Atomic stock reservation across competing requests.
+- Duplicate requests do not create duplicate orders.
+- Database transactions and Kafka events remain consistent.
+- Failed operations can be retried, compensated, or recovered.
+- Order processing remains reliable despite asynchronous execution.
 
-### 🎯 Core Objectives
-
-- Build concurrency-safe inventory reservation mechanisms.
-- Implement asynchronous order processing.
-- Maintain consistency across Redis and PostgreSQL.
-- Handle duplicate requests and events through idempotency.
-- Implement reliable event publishing using the Transactional Outbox Pattern.
-- Explore failure recovery, retries, and distributed coordination.
-
----
+Order Engine addresses these challenges using Redis atomic operations, PostgreSQL transactions, Apache Kafka, and Spring Boot.
 
 ## ✨ Key Features
 
 | Feature | Implementation |
 |---|---|
-| ⚡ Atomic Inventory Reservation | Redis Lua Scripts |
-| 🔐 Distributed Locking | Redis-based coordination |
-| 🚫 Overselling Prevention | Atomic stock reservation |
-| 🔁 Idempotency | Duplicate request and event protection |
-| 📨 Event-Driven Architecture | Apache Kafka |
-| 📦 Transactional Outbox | PostgreSQL + Kafka |
-| 🔄 Failure Recovery | Compensation and reservation recovery |
-| 🚨 Retry Mechanism | Kafka consumer retries |
-| ☠️ Dead Letter Topic | Failed event isolation |
-| ⏳ Reservation Lifecycle | Reservation creation, confirmation, release and expiration |
-| 🖥️ Management Dashboard | React + TypeScript |
-| 🧪 Integration Testing | Testcontainers |
+| Atomic Inventory Reservation | Redis Lua Scripts |
+| Distributed Locking | Redis-based distributed coordination |
+| Overselling Prevention | Atomic stock reservation |
+| Request Idempotency | Idempotency keys |
+| Consumer Idempotency | Duplicate event protection |
+| Event-Driven Processing | Apache Kafka |
+| Reliable Event Publishing | Transactional Outbox Pattern |
+| Failure Recovery | Compensation and recovery workers |
+| Retry Handling | Kafka consumer retries |
+| Dead Letter Processing | Dead Letter Topic (DLT) |
+| Reservation Lifecycle | Pending, reserved, confirmed, released |
+| Inventory Synchronization | PostgreSQL and Redis reconciliation |
+| Product Management | REST APIs |
+| Management Dashboard | React + TypeScript |
+| Integration Testing | Testcontainers |
+| Load Testing | Custom Java HTTP benchmark |
 
 ---
 
 ## 🏗️ System Architecture
 
-The application separates synchronous request acceptance from asynchronous order processing.
-
-The API coordinates inventory reservations and persists events, while Kafka enables background processing.
-
-### High-Level Architecture
+The system separates synchronous request acceptance from asynchronous order processing.
 
 ```mermaid
 flowchart TB
-    U(["👤 Users"])
-
+    U(["Users"])
     FE["React + TypeScript Frontend"]
     API["Spring Boot REST API"]
 
-    REDIS[("Redis")]
-    DB[("PostgreSQL")]
+    REDIS[("Redis 7")]
+    DB[("PostgreSQL 17")]
     KAFKA[("Apache Kafka")]
 
     INV["Atomic Inventory Reservation"]
     OUT["Transactional Outbox"]
-    WORKER["Order Processing Worker"]
+    PUB["Outbox Publisher"]
+    WORKER["Order Processing Consumer"]
 
     STATUS["Request Status Management"]
-    COMP["Compensation & Recovery"]
+    RECOVERY["Recovery & Compensation"]
     DLT["Dead Letter Topic"]
 
     U --> FE
     FE --> API
 
-    API --> REDIS
-    API --> DB
-
     API --> INV
     INV --> REDIS
 
+    API --> DB
     API --> OUT
     OUT --> DB
 
-    DB -. "Outbox Publisher" .-> KAFKA
-    KAFKA --> WORKER
+    DB --> PUB
+    PUB --> KAFKA
 
+    KAFKA --> WORKER
     WORKER --> DB
     WORKER --> STATUS
     STATUS --> REDIS
 
-    WORKER --> COMP
-    COMP --> REDIS
-    COMP --> DB
+    WORKER --> RECOVERY
+    RECOVERY --> REDIS
+    RECOVERY --> DB
 
-    KAFKA -. "Retries exhausted" .-> DLT
+    KAFKA -.-> DLT
 
     style API fill:#14532d,color:#fff
     style REDIS fill:#991b1b,color:#fff
@@ -148,30 +122,30 @@ flowchart TB
 
 | Layer | Technology |
 |---|---|
-| Programming Language | Java 21 |
-| Backend Framework | Spring Boot |
+| Language | Java 21 |
+| Backend | Spring Boot |
 | Frontend | React, TypeScript |
 | Database | PostgreSQL 17 |
 | Caching & Coordination | Redis 7 |
 | Message Broker | Apache Kafka 4.1.1 |
 | API Communication | REST, Axios |
-| Server State | TanStack React Query |
+| Server State | TanStack Query |
 | Containerization | Docker, Docker Compose |
 | Build Tool | Maven |
 | Integration Testing | Testcontainers |
+| Benchmarking | Custom Java HTTP Client |
 
 ---
 
 ## 🔄 Order Processing Workflow
 
-The system uses asynchronous processing to separate order request acceptance from final order creation.
+Order Engine uses asynchronous processing to separate request acceptance from final order creation.
 
 ### Request Lifecycle
 
 ```mermaid
 sequenceDiagram
     autonumber
-
     actor User
     participant API as Spring Boot API
     participant Redis
@@ -179,91 +153,266 @@ sequenceDiagram
     participant Kafka
     participant Worker as Order Worker
 
-    User->>API: Submit order request
-    API->>Redis: Atomically reserve stock
+    User->>API: Submit order + Idempotency Key
+    API->>Redis: Atomically reserve inventory
 
     alt Insufficient inventory
         Redis-->>API: Reservation rejected
-        API-->>User: Request rejected
-
+        API-->>User: Insufficient stock
     else Inventory available
         Redis-->>API: Reservation successful
-
         API->>DB: Persist outbox event
-        API->>Redis: Mark request PENDING
-
         API-->>User: 202 Accepted + Request ID
 
         DB->>Kafka: Publish outbox event
         Kafka->>Worker: Consume event
 
-        Worker->>DB: Confirm reservation and persist order
-        Worker->>Redis: Mark request COMPLETED
+        Worker->>DB: Confirm reservation and create order
+        Worker->>Redis: Update request status
 
-        User->>API: Check request status
+        User->>API: Poll request status
         API-->>User: COMPLETED + Order ID
     end
 ```
 
-### Step-by-Step Execution
+### Execution Steps
 
-1. **Request Submission:** The client submits a product ID and requested quantity.
-2. **Inventory Reservation:** Redis Lua scripts atomically check and reserve available stock.
-3. **Outbox Persistence:** The application stores the order-request event in PostgreSQL.
+1. **Request Submission:** Client submits a product ID, quantity, and idempotency key.
+2. **Inventory Reservation:** Redis Lua scripts atomically validate and reserve available inventory.
+3. **Outbox Persistence:** The application persists the order request event in PostgreSQL.
 4. **Request Acceptance:** The API returns `202 Accepted` with a request ID.
-5. **Event Publishing:** The Outbox Publisher forwards pending events to Kafka.
-6. **Asynchronous Processing:** A Kafka consumer processes the order request.
-7. **Order Persistence:** The worker confirms the reservation and persists the order.
-8. **Status Update:** The request status changes from `PENDING` to `COMPLETED`.
-9. **Failure Handling:** Retry, compensation, Dead Letter Topics, and recovery mechanisms handle failures.
+5. **Event Publishing:** The Outbox Publisher publishes pending events to Kafka.
+6. **Asynchronous Processing:** Kafka consumers process accepted order requests.
+7. **Order Persistence:** The worker confirms reservations and persists orders.
+8. **Status Management:** The request transitions to `COMPLETED` or an appropriate failure state.
+9. **Failure Recovery:** Retry, compensation, reservation expiration, and recovery mechanisms handle failures.
 
 ---
 
-## 🧠 Engineering Concepts
+## ⚡ Concurrency Benchmark
 
-This project focuses on backend engineering concepts commonly encountered in distributed systems.
+One of the primary objectives of Order Engine is to handle simultaneous purchase attempts without overselling inventory.
 
-| Concept | How It Is Used |
-|---|---|
-| Cache-Aside Pattern | Redis product caching |
-| Atomic Operations | Redis Lua scripts |
-| Distributed Locking | Redis-based coordination |
-| Concurrency Control | Safe inventory reservation |
-| Idempotency | Duplicate request and event protection |
-| Event-Driven Architecture | Kafka producers and consumers |
-| Transactional Outbox | Reliable database-to-Kafka event publishing |
-| Eventual Consistency | Asynchronous order persistence |
-| Compensation | Inventory restoration on failure |
-| Retry Mechanism | Kafka consumer retries |
-| Dead Letter Topic | Isolation of repeatedly failing events |
-| Reservation Lifecycle | Creation, confirmation, release and expiration |
-| Recovery Workers | Recovery of interrupted reservations |
+To validate this behavior, a custom Java HTTP benchmark was implemented using Java's HTTP Client.
 
-### Why These Technologies?
+### Benchmark Scenario
 
-**⚡ Redis**
+| Parameter | Value |
+|---|---:|
+| Product | Java Benchmark Product |
+| Product ID | 16 |
+| Initial Inventory | 50 units |
+| Concurrent Buyers | 50 |
+| Quantity per Buyer | 1 |
+| Total Requested Quantity | 50 |
 
-Provides low-latency inventory operations. Lua scripts allow inventory checks and updates to execute atomically, helping prevent overselling during concurrent requests.
+### Verified Benchmark Results
 
-**📨 Apache Kafka**
+<details>
+<summary><strong>View benchmark results (50 concurrent buyers)</strong></summary>
 
-Decouples request acceptance from downstream order processing. Background consumers process events independently of the API request lifecycle.
+| Metric | Result |
+|---|---:|
+| Total Buyers | 50 |
+| HTTP 202 Accepted | 50 |
+| Submission Errors | 0 |
+| Completed Orders | 50 |
+| Failed Orders | 0 |
+| Timed-out Orders | 0 |
+| HTTP 503 Retry Responses | 88 |
+| Submission Duration | 1.23 seconds |
+| Submission Throughput | 40.52 buyers/sec |
 
-**🐘 PostgreSQL**
+**First-attempt HTTP latency:**
 
-Provides durable transactional storage for products, orders, reservations, and outbox events.
+| Metric | Latency |
+|---|---:|
+| Average | 77.09 ms |
+| p50 | 76.86 ms |
+| p95 | 85.88 ms |
+| p99 | 86.25 ms |
 
-**🔄 Transactional Outbox**
+**Logical request latency:**
 
-Stores business changes and corresponding events within the same database transaction. A separate publisher forwards pending events to Kafka.
+| Metric | Latency |
+|---|---:|
+| Average | 363.47 ms |
 
-**🔐 Idempotency**
+HTTP 503 responses were retried by the benchmark client. They did not result in permanently rejected logical requests.
 
-Protects against duplicate requests and event deliveries, preventing unintended repeated business operations.
+</details>
 
-**🛡️ Compensation and Recovery**
+### Database-Level Verification
 
-Redis and PostgreSQL do not share a single atomic transaction. Compensation and recovery mechanisms help handle failures between these systems.
+The benchmark results were independently verified against PostgreSQL.
+
+**1. Inventory Consistency**
+
+| Storage | Remaining Inventory |
+|---|---:|
+| PostgreSQL | 0 |
+| Redis | 0 |
+
+Both inventory stores reported zero remaining units after processing all 50 purchases.
+
+**2. Order Persistence**
+
+| Verification | Result |
+|---|---:|
+| Persisted Orders | 50 |
+| Total Ordered Quantity | 50 |
+| Confirmed Orders | 50 |
+| Total Order Value | 49,950 |
+
+**3. Transactional Outbox Verification**
+
+The PostgreSQL outbox table was queried for product ID 16.
+
+| Event Type | Status | Event Count |
+|---|---|---:|
+| ORDER_REQUESTED | PUBLISHED | 50 |
+| ORDER_CREATED | PUBLISHED | 50 |
+
+This verifies that the corresponding request and order-created events were persisted and successfully published for the benchmarked orders.
+
+**Benchmark conclusion:** All 50 logical purchase requests completed successfully, with no failed orders and no inventory overselling in the tested scenario.
+
+*These results represent a local benchmark under the specified configuration, not a production-scale capacity claim.*
+
+---
+
+## 🧠 Distributed Systems Engineering
+
+### 1. Atomic Inventory Management
+
+Redis Lua scripts perform stock validation and reservation atomically.
+
+This prevents concurrent requests from independently consuming the same available inventory.
+
+### 2. Distributed Locking
+
+Redis-based distributed coordination protects critical inventory operations.
+
+The implementation also uses database locking and a consistent lock acquisition order to reduce race conditions.
+
+### 3. Idempotency
+
+Idempotency keys protect the order request API from duplicate submissions.
+
+Consumer-side idempotency prevents duplicate event deliveries from executing the same business operation repeatedly.
+
+### 4. Transactional Outbox Pattern
+
+Business events are persisted in PostgreSQL within the corresponding database transaction.
+
+A separate publisher forwards pending events to Kafka, addressing the dual-write problem.
+
+### 5. Failure Recovery
+
+Redis and PostgreSQL do not participate in a shared atomic transaction.
+
+Compensation and recovery workers handle interrupted reservation workflows, inventory restoration, and expired reservations.
+
+### 6. Dead Letter Processing
+
+Events that exhaust their retry attempts can be routed to a Dead Letter Topic for isolation and further handling.
+
+### 7. Inventory Reconciliation
+
+Reconciliation mechanisms compare inventory values between PostgreSQL and Redis to identify inconsistencies.
+
+---
+
+## 🧪 Testing and Verification
+
+Order Engine includes integration testing, concurrency validation, persistence verification, and containerized environment checks.
+
+### Automated Testing
+
+- Integration tests for important order processing workflows.
+- Redis distributed-lock and atomic inventory tests.
+- Transactional Outbox tests.
+- Kafka event-processing and duplicate-effect verification.
+- Reservation and recovery workflow validation.
+
+Run the Maven test suite:
+
+```bash
+./mvnw test
+```
+
+Run the complete Maven verification lifecycle:
+
+```bash
+./mvnw clean verify
+```
+
+### Concurrency Testing
+
+A custom Java benchmark was used to simulate simultaneous buyers.
+
+**Test command:**
+
+```bash
+java scripts/OrderEngineBenchmark.java 16 50 1
+```
+
+Arguments:
+
+```text
+<Product ID> <Concurrent Buyers> <Quantity Per Buyer>
+```
+
+The benchmark:
+
+- Submits concurrent HTTP order requests.
+- Handles retryable HTTP 503 responses.
+- Collects request IDs.
+- Polls asynchronous request statuses.
+- Measures submission throughput and latency.
+- Reports completed, failed, and timed-out requests.
+
+### Database Verification
+
+PostgreSQL queries were used to validate order persistence:
+
+```sql
+SELECT
+    COUNT(*) AS total_orders,
+    SUM(quantity) AS total_quantity,
+    SUM(quantity * price) AS total_revenue
+FROM customer_orders
+WHERE product_id = 16;
+```
+
+Verify published outbox events:
+
+```sql
+SELECT
+    event_type,
+    status,
+    COUNT(*) AS event_count
+FROM outbox_events
+WHERE payload->>'productId' = '16'
+GROUP BY event_type, status
+ORDER BY event_type, status;
+```
+
+### Infrastructure Verification
+
+The complete Docker Compose environment was validated with all application services running:
+
+- Spring Boot backend
+- React frontend
+- PostgreSQL
+- Redis
+- Apache Kafka
+
+Container health and application accessibility were checked using:
+
+```bash
+docker compose ps
+```
 
 ---
 
@@ -294,6 +443,9 @@ order-engine/
 │       ├── pages/
 │       └── types/
 │
+├── scripts/
+│   └── OrderEngineBenchmark.java
+│
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pom.xml
@@ -304,18 +456,14 @@ order-engine/
 
 ## 🚀 Getting Started
 
-Follow these instructions to run Order Engine locally.
-
 ### Prerequisites
-
-Make sure you have installed:
 
 - Java 21
 - Docker Desktop
 - Docker Compose
 - Git
 
-PostgreSQL, Redis, and Kafka run through Docker Compose.
+PostgreSQL, Redis, and Kafka are managed through Docker Compose.
 
 ### 1. Clone the Repository
 
@@ -327,24 +475,24 @@ cd order-engine
 
 ### 2. Configure Environment Variables
 
-Create a `.env` file in the project root using values matching your Docker Compose configuration.
+Create a `.env` file in the project root.
 
 ```env
 DB_USERNAME=admin
 DB_PASSWORD=your_secure_password
 ```
 
-Do not commit your `.env` file.
+Use values consistent with your Docker Compose configuration.
+
+Never commit credentials or your `.env` file.
 
 ### 3. Start the Application
-
-Build and start all services:
 
 ```bash
 docker compose up -d --build
 ```
 
-Check container status:
+Check running containers:
 
 ```bash
 docker compose ps
@@ -354,21 +502,19 @@ docker compose ps
 
 | Component | Address |
 |---|---|
-| 🌐 Frontend | http://localhost:8081 |
-| ⚙️ Backend | http://localhost:8080 |
-| 🐘 PostgreSQL | localhost:5432 |
-| 🔴 Redis | localhost:6379 |
-| 📨 Kafka | localhost:9092 |
+| Frontend | http://localhost:8081 |
+| Backend | http://localhost:8080 |
+| PostgreSQL | localhost:5432 |
+| Redis | localhost:6379 |
+| Kafka | localhost:9092 |
 
 ### 5. View Application Logs
-
-All services:
 
 ```bash
 docker compose logs -f
 ```
 
-Backend only:
+Backend logs:
 
 ```bash
 docker compose logs -f backend
@@ -380,33 +526,19 @@ docker compose logs -f backend
 docker compose down
 ```
 
-To remove persistent Docker volumes:
+To remove persistent database, Redis, and Kafka volumes:
 
 ```bash
 docker compose down -v
 ```
 
-**Warning:** Removing volumes deletes persisted database, Redis, and Kafka data.
+**Warning:** This deletes persisted application data.
 
 ---
 
-## 🧪 Testing
+## 🔌 API Usage
 
-The project includes integration tests for validating important application workflows.
-
-Run the complete Maven verification lifecycle:
-
-```bash
-./mvnw clean verify
-```
-
-Run tests only:
-
-```bash
-./mvnw test
-```
-
-### Example: Submit an Asynchronous Order
+### Submit an Order
 
 ```bash
 curl -X POST http://localhost:8080/api/orders \
@@ -428,13 +560,13 @@ Example response:
 }
 ```
 
-### Check Order Request Status
+### Check Order Status
 
 ```bash
 curl http://localhost:8080/api/orders/requests/YOUR-REQUEST-ID
 ```
 
-After successful processing:
+Example completed response:
 
 ```json
 {
@@ -448,67 +580,45 @@ Actual IDs and response values may differ.
 
 ---
 
-## 📊 Design Considerations
-
-### Preventing Inventory Overselling
-
-Redis Lua scripts execute stock validation and reservation atomically, ensuring concurrent requests cannot independently reserve the same available units.
-
-### Handling Duplicate Requests
-
-Idempotency keys help identify repeated client requests. Consumer-side idempotency protects against duplicate event processing.
-
-### Reliable Event Publishing
-
-The Transactional Outbox Pattern avoids the dual-write problem by persisting business changes and their corresponding events in one PostgreSQL transaction.
-
-### Handling Distributed Failures
-
-Redis and PostgreSQL operate independently. Compensation and recovery mechanisms help restore consistency when operations fail between the two systems.
-
-### Asynchronous Processing
-
-Kafka allows the API to acknowledge an accepted request without waiting for the complete order-processing workflow.
-
----
-
 ## 🛣️ Project Scope
 
 ### Implemented
 
-- Product management
-- Inventory reservations
-- Atomic stock operations
-- Asynchronous order processing
-- Kafka event publishing and consumption
-- Idempotency and duplicate event protection
-- Transactional Outbox Pattern
-- Retry handling and Dead Letter Topics
-- Reservation recovery and compensation
-- React management interface
-- Integration testing
+- Product management APIs.
+- Inventory reservation and confirmation.
+- Atomic Redis stock operations.
+- Distributed locking.
+- Asynchronous order processing.
+- Kafka producers and consumers.
+- Transactional Outbox Pattern.
+- Request and consumer idempotency.
+- Retry handling and Dead Letter Topics.
+- Reservation expiration and recovery workers.
+- PostgreSQL and Redis inventory reconciliation.
+- React management dashboard.
+- Integration testing.
+- Java-based concurrency benchmarking.
+- Docker Compose deployment.
 
 ### Outside Current Scope
 
-- Payment gateway integration
-- Shipping and delivery management
-- Customer authentication
-- Complete commercial checkout platform
-
-The project primarily focuses on backend engineering challenges involving concurrency, inventory coordination, and distributed order processing.
+- Payment gateway integration.
+- Shipping and delivery management.
+- Customer authentication.
+- Complete commercial checkout platform.
 
 ---
 
 ## 🔮 Future Improvements
 
-Potential areas for further development:
-
-- Load testing under high concurrent order traffic.
-- Observability using metrics and distributed tracing.
+- Performance testing at larger concurrency levels.
+- Distributed tracing and centralized observability.
+- Prometheus and Grafana monitoring.
 - Cloud deployment.
-- Additional fault-injection and resilience testing.
+- Fault injection and resilience testing.
+- Horizontal scaling and multi-instance benchmarking.
 
-These are future improvements, not claims of currently implemented functionality.
+These are planned improvements rather than currently implemented features.
 
 ---
 
@@ -520,30 +630,16 @@ These are future improvements, not claims of currently implemented functionality
 
 **Computer Science & Engineering | Backend & Full-Stack Development**
 
-Interested in distributed systems, backend engineering, and building reliable software.
+Interested in backend engineering, distributed systems, and building reliable software.
 
-<br/>
+[![GitHub](https://img.shields.io/badge/GitHub-kushpathakgit-181717?style=for-the-badge&logo=github)](https://github.com/kushpathakgit)
 
-<a href="https://github.com/kushpathakgit">
-  <img src="https://img.shields.io/badge/GitHub-kushpathakgit-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Profile"/>
-</a>
-
-<a href="https://portfolio-umber-pi-51.vercel.app/">
-  <img src="https://img.shields.io/badge/Portfolio-Visit-0A66C2?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Portfolio"/>
-</a>
-
-<br/><br/>
-
-**If you find this project interesting, consider giving it a ⭐**
-
-</div>
+[![Portfolio](https://img.shields.io/badge/Portfolio-Visit-0A66C2?style=for-the-badge&logo=googlechrome)](https://portfolio-umber-pi-51.vercel.app/)
 
 ---
 
-<div align="center">
+**⚡ Built with Java, Redis, Kafka & PostgreSQL**
 
-### ⚡ Built with Java, Redis, Kafka & PostgreSQL
-
-*Exploring the engineering behind reliable distributed systems.*
+*Engineering reliable order processing under concurrent workloads.*
 
 </div>
